@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once, EventEmitter } from 'node:events';
@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { runBot } from '../src/bot.mjs';
 import { conversationService } from '../src/conversation.mjs';
 import { makeProvider } from '../src/provider.mjs';
+import { readOrinStatus } from '../src/orin-status.mjs';
 import { splitText, streamingReply } from '../src/reply.mjs';
 import { openStore } from '../src/store.mjs';
 import { telegramClient, TelegramError } from '../src/telegram.mjs';
@@ -26,7 +27,7 @@ function update(id, text, sender = owner, chatType = 'private', chatId = owner) 
     return { update_id: id, message: { text, chat: { type: chatType, id: chatId }, from: { id: sender } } };
 }
 
-function harness(t, generate, pollFailures = []) {
+function harness(t, generate, pollFailures = [], orinStatus) {
     const store = openStore(database(t), owner);
     const started = new EventEmitter();
     const events = new EventEmitter();
@@ -64,7 +65,7 @@ function harness(t, generate, pollFailures = []) {
         },
     };
     const bot = runBot({
-        store, service: conversationService(store, provider), transport, owner, shutdown: shutdown.signal,
+        store, service: conversationService(store, provider, orinStatus), transport, owner, shutdown: shutdown.signal,
         delay: async (wait) => { waits.push(wait); },
         streamInterval: 1,
     });
@@ -114,6 +115,35 @@ test('authorizes private numeric IDs, handles commands, model selection, context
     await bot.until(() => bot.sent.length === 12);
     assert.equal(bot.input.length, 4);
     assert.equal(bot.offsets.at(-1), 17);
+});
+
+test('serves Orin status only to the owner in private and bypasses inference', async t => {
+    const report = 'Orin status\nServices\nDocker: active';
+    let reads = 0;
+    const bot = harness(t, async () => assert.fail('Unexpected inference'), [], async () => {
+        reads++;
+        return report;
+    });
+    bot.push(update(1, '/orin-status', 456), update(2, '/orin-status', owner, 'group'),
+        update(3, '/orin-status'), update(4, '/orin_status'), update(5, '/orin-status extra'));
+    await bot.until(() => bot.sent.length === 3);
+    assert.deepEqual(bot.sent.slice(0, 2), [report, report]);
+    assert.match(bot.sent[2], /\/orin-status/);
+    assert.equal(reads, 2);
+    assert.deepEqual(bot.store.context(bot.store.session().id, 'next'), [{ role: 'user', content: 'next' }]);
+});
+
+test('reads a fresh Orin status report and rejects unavailable or stale snapshots', async t => {
+    const path = database(t);
+    assert.match(await readOrinStatus(path), /unavailable/);
+    writeFileSync(path, 'Orin status\nRAM: 3 GiB used\n');
+    assert.equal(await readOrinStatus(path), 'Orin status\nRAM: 3 GiB used');
+    symlinkSync(path, `${path}.link`);
+    assert.match(await readOrinStatus(`${path}.link`), /unavailable/);
+    utimesSync(path, 0, 0);
+    assert.match(await readOrinStatus(path), /stale/);
+    writeFileSync(path, 'x'.repeat(3501));
+    assert.match(await readOrinStatus(path), /unavailable/);
 });
 
 test('streams, stops only the active generation and processes the queued prompt', async t => {

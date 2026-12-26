@@ -4,6 +4,7 @@ The bot accepts plain text in the configured owner's private chat. It uses the e
 
 - `/new` starts a fresh conversation and carries forward the current model.
 - `/model <slug>` validates a selection against live model discovery. `/status` shows connection health, model, queue depth and recent interrupted requests. `/help` lists all commands.
+- `/orin-status` shows host uptime, RAM, CPU load, mounted local disk usage, interface addresses, default routes, and service status. Type it in the private chat or use `/orin_status`. Telegram command menus support the underscore spelling. [Telegram Bot API](https://core.telegram.org/bots/api#botcommand)
 - ChatGPT sharing-limit errors link to [ChatGPT Usage settings](https://chatgpt.com/settings/usage).
 - `/stop` cancels an active generation as soon as the poller receives the command. Queued work runs in submission order. The current reply's delivery can finish before the next prompt begins. Up to eight requests can wait, with one additional overflow notice. Resend requests skipped during overflow.
 - Long replies stream a preview in the first Telegram message. On completion, the bot reconciles that preview against the final SDK result and sends the remaining text in separate messages. A cancellation replaces an editable preview with a stop notice.
@@ -43,6 +44,24 @@ sudo docker compose logs --tail=50 agent
 ```
 
 Check that a private prompt gets a streamed reply, a follow-up uses local history, and `/new`, `/models`, `/model`, `/status` and `/stop` behave as documented. Verify an unauthorized account receives no reply. After sending a prompt, restart the agent with `sudo systemctl restart orin-agent.service` and check that its history persists. With separate owner approval, reboot the host and repeat the service, conversation, Home Assistant and SSH checks. Verify SDK refresh when naturally due. Container health measures successful Telegram polls. Use `/status` to check ChatGPT authorization.
+
+### Host status collector
+
+`/orin-status` reads a snapshot refreshed about once a minute by a host systemd timer. The collector runs as the same unprivileged UID/GID 1000 as the agent and writes to a private directory under `/run/orin-agent-status`, which the agent mounts read-only. Snapshots older than three minutes are reported as stale. Replies contain private host addresses and are sent only to the configured Telegram owner's private chat.
+
+From `agent/`, install the collector and timer. On an existing deployment, rebuild the agent image first with `sudo docker compose build agent` as above.
+
+```sh
+sudo install -D -m 0644 deploy/orin-agent-status.py /usr/local/libexec/orin-agent-status.py
+sudo install -m 0644 deploy/orin-agent-status.service deploy/orin-agent-status.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl start orin-agent-status.service
+sudo systemctl enable --now orin-agent-status.timer
+sudo systemctl restart orin-agent.service
+sudo systemctl list-timers orin-agent-status.timer
+```
+
+Send `/orin-status` and check the timestamp and service states. The collector reports systemd status for the agent, key service, Docker, SSH, NetworkManager, and Tailscale. It checks Home Assistant by making an HTTP request to its local endpoint on port 8123. To monitor more services, add fixed entries to `SYSTEMD_UNITS` or `HTTP_SERVICES` in [the collector](deploy/orin-agent-status.py) and reinstall it. To disable collection, run `sudo systemctl disable --now orin-agent-status.timer`.
 
 For this first deployment, rollback stops and disables the agent service while preserving its data. Run from the repository root.
 

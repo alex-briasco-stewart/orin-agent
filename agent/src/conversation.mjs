@@ -1,9 +1,12 @@
+import { readOrinStatus } from './orin-status.mjs';
+
 const help = [
     'Send a text message to ask ChatGPT.',
     '/new — start a fresh conversation',
     '/model <slug> — choose a model',
     '/models — list available models',
     '/status — show connection and queue status',
+    '/orin-status — show Orin machine and service health',
     '/stop — cancel the active generation',
     '/help — show this help',
 ].join('\n');
@@ -22,7 +25,7 @@ function providerMessage(error) {
     return 'ChatGPT could not complete the request. Please try again.';
 }
 
-export function conversationService(store, provider) {
+export function conversationService(store, provider, orinStatus = readOrinStatus) {
     return {
         async command(job, signal) {
             const session = store.session();
@@ -33,6 +36,7 @@ export function conversationService(store, provider) {
                 case 'new':
                     store.newSession(session.model);
                     return 'Started a new conversation.';
+                case 'orin-status': return orinStatus();
                 case 'status': {
                     const status = await provider.status();
                     const connection = connectionMessages[status] ?? 'ChatGPT is connected.';

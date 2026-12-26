@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh Orin machine and service status every minute
+
+[Timer]
+OnBootSec=15s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -91,6 +91,7 @@ export function authorizedJob(update, owner) {
     const text = message.text.trim();
     if (!text || text.length > 8192) return;
     if (!text.startsWith('/')) return { kind: 'prompt', body: text };
+    if (text === '/orin-status' || text === '/orin_status') return { kind: 'orin-status', body: null };
 
     const command = /^\/([a-z]+)(?:\s+([\s\S]*))?$/.exec(text);
     const kind = command?.[1];

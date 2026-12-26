@@ -26,6 +26,13 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: /run/orin-agent-status
+        target: /run/orin-agent-status
+        read_only: true
+        bind:
+          # Allow polling to start before the first host snapshot exists.
+          create_host_path: true
     healthcheck:
       test:
         - CMD
