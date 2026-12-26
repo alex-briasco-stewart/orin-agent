@@ -1,0 +1,25 @@
+# Local credentials and generated state
+.env
+.env.*
+!/agent/.env.example
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.pem
+*.key
+*.priv
+*.p12
+*.pfx
+/agent/data/
+/agent/vendor/
+node_modules/
+
+# Private host deployment and workspace metadata
+/AGENTS.md
+/compose.yaml
+/compose.override.yaml
+/homeassistant/
+/.agents/
+/.aws/
+/.codex/

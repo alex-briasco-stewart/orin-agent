@@ -1,0 +1,6 @@
+*
+!src/
+!src/**
+!deploy/
+!deploy/siwc-lockfile.patch
+!Dockerfile

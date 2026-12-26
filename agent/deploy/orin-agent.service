@@ -1,0 +1,17 @@
+[Unit]
+Description=Orin Telegram assistant
+Requires=docker.service orin-agent-key.service
+After=docker.service orin-agent-key.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/orin-agent
+ExecStart=/usr/bin/docker compose up --no-build --no-attach agent --exit-code-from agent agent
+ExecStop=/usr/bin/docker compose stop --timeout 90 agent
+Restart=on-failure
+RestartSec=30s
+TimeoutStopSec=110s
+
+[Install]
+WantedBy=multi-user.target
